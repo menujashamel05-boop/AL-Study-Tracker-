@@ -1,4 +1,4 @@
-const CACHE_NAME = 'al-planner-2027-v1';
+const CACHE_NAME = 'al-planner-2027-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -24,21 +24,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-First with Offline Cache Fallback (ensures GitHub updates show up immediately when online!)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  event.request.url;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((res) => {
-          if (res && res.status === 200 && event.request.url.startsWith(self.location.origin)) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.status === 200 && event.request.url.startsWith(self.location.origin)) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

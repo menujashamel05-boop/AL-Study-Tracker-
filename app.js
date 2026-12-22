@@ -995,50 +995,109 @@ window.clearAllLogs = function() {
 // SVG CHARTS
 function renderMonthlyDailyChartSVG(monthStats) {
   const daily = monthStats.daily;
-  const w = 520, h = 185, padL = 32, padR = 10, padT = 16, padB = 26;
+  const w = 540, h = 200, padL = 34, padR = 12, padT = 18, padB = 28;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
   const goal = state.settings.dailyGoalHours || 8;
   const maxVal = Math.max(12, goal + 2, ...daily.map(d => Math.max(d.worked, d.wasted) + 1));
   const colW = plotW / daily.length;
 
-  let grid = '';
+  let grid = `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="6" fill="#0b0f18" />`;
   const steps = [0, Math.round(maxVal / 3), Math.round((2 * maxVal) / 3), Math.round(maxVal)];
   steps.forEach(val => {
     const y = padT + plotH - (val / maxVal) * plotH;
-    grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#1e2638" stroke-dasharray="3,3" />`;
-    grid += `<text x="${padL - 5}" y="${y + 4}" text-anchor="end" fill="#64748b" font-size="11">${val}h</text>`;
+    grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#1e2638" stroke-dasharray="${val === 0 ? '0' : '3,3'}" />`;
+    grid += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="#64748b" font-size="12">${val}h</text>`;
   });
 
-  // Goal dashed line
+  // Goal dashed line + label
   const goalY = padT + plotH - (goal / maxVal) * plotH;
-  const goalLine = `<line x1="${padL}" y1="${goalY}" x2="${w - padR}" y2="${goalY}" stroke="#6366f1" stroke-dasharray="4,3" stroke-width="1.2" opacity="0.75" />`;
+  const goalLine = `
+    <line x1="${padL}" y1="${goalY}" x2="${w - padR}" y2="${goalY}" stroke="#818cf8" stroke-dasharray="4,3" stroke-width="1.3" opacity="0.85" />
+    <text x="${w - padR - 4}" y="${goalY - 4}" text-anchor="end" fill="#818cf8" font-size="11" font-weight="600">Goal ${goal}h</text>
+  `;
 
   const selDayNum = parseDateParts(state.selectedDate).d;
   let bars = '';
+  const trendPts = [];
+
   daily.forEach((d, i) => {
     const cx = padL + i * colW + colW / 2;
-    const bw = Math.max(3.5, colW * 0.36);
-    const wh = Math.max(d.worked > 0 ? 2 : 0, (d.worked / maxVal) * plotH);
-    const xh = Math.max(d.wasted > 0 ? 2 : 0, (d.wasted / maxVal) * plotH);
+    const bw = Math.max(3.5, colW * 0.35);
+    const trackW = bw * 2 + 1;
+    const wh = Math.max(d.worked > 0 ? 3 : 0, (d.worked / maxVal) * plotH);
+    const xh = Math.max(d.wasted > 0 ? 3 : 0, (d.wasted / maxVal) * plotH);
     const isSel = d.dateStr === state.selectedDate;
 
-    if (isSel) {
-      bars += `<rect x="${cx - bw - 2}" y="${padT}" width="${bw * 2 + 4}" height="${plotH}" rx="3" fill="#6366f1" opacity="0.16" />`;
+    if (d.worked > 0) {
+      trendPts.push(`${cx - bw / 2},${padT + plotH - wh}`);
     }
+
     bars += `<g class="cursor-pointer" onclick="selectDate('${d.dateStr}')">
-      <rect x="${cx - bw - 1}" y="${padT}" width="${bw * 2 + 2}" height="${plotH}" fill="transparent" />
-      <rect x="${cx - bw - 0.5}" y="${padT + plotH - wh}" width="${bw}" height="${wh}" rx="1.5" fill="#10b981" />
-      <rect x="${cx + 0.5}" y="${padT + plotH - xh}" width="${bw}" height="${xh}" rx="1.5" fill="#f43f5e" opacity="0.88" />
+      <rect x="${cx - trackW / 2}" y="${padT + 2}" width="${trackW}" height="${plotH - 2}" rx="2" fill="${isSel ? '#312e81' : '#131b2b'}" opacity="${isSel ? '0.55' : '0.65'}" />
+      <rect x="${cx - bw - 0.5}" y="${padT + plotH - (wh || 2)}" width="${bw}" height="${wh || 2}" rx="1.5" fill="${d.worked > 0 ? '#10b981' : '#1e293b'}" />
+      <rect x="${cx + 0.5}" y="${padT + plotH - (xh || 2)}" width="${bw}" height="${xh || 2}" rx="1.5" fill="${d.wasted > 0 ? '#f43f5e' : '#1e293b'}" opacity="0.9" />
       <title>Day ${d.day} (${d.dateStr}): ${d.worked.toFixed(2)}h worked, ${d.wasted.toFixed(2)}h wasted</title>
     </g>`;
 
-    if (d.day === 1 || d.day % 4 === 0 || d.day === daily.length) {
-      bars += `<text x="${cx}" y="${h - 7}" text-anchor="middle" fill="${isSel && state.selectedDate.startsWith(monthStats.cfg.key) ? '#34d399' : '#64748b'}" font-weight="${d.day === selDayNum ? '700' : '400'}" font-size="11">${d.day}</text>`;
+    if (d.day === 1 || d.day % 3 === 0 || d.day === daily.length) {
+      bars += `<text x="${cx}" y="${h - 7}" text-anchor="middle" fill="${isSel && state.selectedDate.startsWith(monthStats.cfg.key) ? '#34d399' : '#94a3b8'}" font-weight="${d.day === selDayNum ? '700' : '400'}" font-size="11">${d.day}</text>`;
     }
   });
 
-  return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-auto select-none">${grid}${goalLine}${bars}</svg>`;
+  const trendLine = trendPts.length > 1
+    ? `<polyline fill="none" stroke="#34d399" stroke-width="1.6" opacity="0.7" points="${trendPts.join(' ')}" pointer-events="none" />`
+    : '';
+
+  return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-auto select-none">${grid}${ bars }${trendLine}${goalLine}</svg>`;
+}
+
+function renderCompactAllMonthsSVG() {
+  const summary = getAllMonthsSummary();
+  const series = summary.series;
+  const w = 540, h = 190, padL = 38, padR = 42, padT = 18, padB = 30;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const maxBar = Math.max(220, ...series.map(m => Math.max(m.worked, m.wasted) + 25));
+  const maxCum = Math.max(state.settings.totalGoalHours || 1800, summary.totalWorked + 100);
+  const colW = plotW / series.length;
+
+  let grid = `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" rx="6" fill="#0b0f18" />`;
+  [0, 0.5, 1].forEach(frac => {
+    const y = padT + plotH - frac * plotH;
+    grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#1e2638" stroke-dasharray="${frac === 0 ? '0' : '3,3'}" />`;
+    grid += `<text x="${padL - 5}" y="${y + 4}" text-anchor="end" fill="#64748b" font-size="11">${Math.round(maxBar * frac)}h</text>`;
+    grid += `<text x="${w - padR + 5}" y="${y + 4}" text-anchor="start" fill="#38bdf8" font-size="11">${Math.round(maxCum * frac)}h</text>`;
+  });
+
+  let cum = 0;
+  let bars = '';
+  const pts = [];
+
+  series.forEach((m, i) => {
+    cum += m.worked;
+    const cx = padL + i * colW + colW / 2;
+    const bw = 12;
+    const wh = Math.max(m.worked > 0 ? 3 : 0, (m.worked / maxBar) * plotH);
+    const xh = Math.max(m.wasted > 0 ? 3 : 0, (m.wasted / maxBar) * plotH);
+    const isCur = state.activePage === m.key;
+
+    bars += `<g class="cursor-pointer" onclick="switchPage('${m.key}')">
+      <rect x="${cx - bw - 3}" y="${padT + 2}" width="${bw * 2 + 6}" height="${plotH - 2}" rx="3" fill="${isCur ? '#312e81' : '#131b2b'}" opacity="${isCur ? '0.5' : '0.6'}" />
+      <rect x="${cx - bw - 1}" y="${padT + plotH - (wh || 2.5)}" width="${bw}" height="${wh || 2.5}" rx="2" fill="${m.worked > 0 ? '#10b981' : '#1f2937'}" />
+      <rect x="${cx + 1}" y="${padT + plotH - (xh || 2.5)}" width="${bw}" height="${xh || 2.5}" rx="2" fill="${m.wasted > 0 ? '#f43f5e' : '#1f2937'}" opacity="0.88" />
+      <text x="${cx}" y="${h - 9}" text-anchor="middle" fill="${isCur ? '#a5b4fc' : '#94a3b8'}" font-weight="${isCur ? '700' : '500'}" font-size="11">${m.short.replace(' ★', '')}</text>
+      <title>${m.label}: ${m.worked.toFixed(1)}h worked, ${m.wasted.toFixed(1)}h wasted</title>
+    </g>`;
+
+    const ly = padT + plotH - (cum / maxCum) * plotH;
+    pts.push({ x: cx, y: ly, cum, label: m.label });
+  });
+
+  const poly = pts.map(p => `${p.x},${p.y}`).join(' ');
+  const dots = pts.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3.2" fill="#090b10" stroke="#38bdf8" stroke-width="2"><title>Cumulative: ${p.cum.toFixed(1)}h</title></circle>`).join('');
+
+  return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-auto select-none">${grid}${bars}<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${poly}" />${dots}</svg>`;
 }
 
 function renderAllMonthsChartSVG(summary) {
@@ -1392,10 +1451,14 @@ function buildRightSidebarHTML() {
 
     <!-- 2. Monthly Day-by-Day Graph + Color-Coded Day Picker -->
     <div class="planner-card p-4 space-y-3">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="text-sm font-bold text-white">${mStats.cfg.label} — Daily Graph</h2>
-          <p class="text-[11px] text-slate-400">Emerald = Worked • Rose = Wasted • Dashed = ${goal}h Goal</p>
+          <h2 class="text-sm font-bold text-white">📈 ${mStats.cfg.label} — Day-by-Day Graph</h2>
+          <p class="text-[11px] text-slate-400">Click any day bar or number below to view/edit that day</p>
+        </div>
+        <div class="flex items-center gap-2.5 text-[11px] text-slate-300">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Worked</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>Wasted</span>
         </div>
       </div>
       ${renderMonthlyDailyChartSVG(mStats)}
@@ -1404,7 +1467,21 @@ function buildRightSidebarHTML() {
       </div>
     </div>
 
-    <!-- 3. Subject Hours Breakdown (Design B Dark) -->
+    <!-- 3. All-Months Progress Graph (Dec 2026 -> Aug 2027) right on Month Page -->
+    <div class="planner-card p-4 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-white">📊 All-Months Progress (Dec → Aug)</h2>
+          <p class="text-[11px] text-slate-400">Monthly Worked vs. Wasted + Sky-blue Cumulative Curve</p>
+        </div>
+        <button onclick="switchPage('all')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold shrink-0">
+          Full Page →
+        </button>
+      </div>
+      ${renderCompactAllMonthsSVG()}
+    </div>
+
+    <!-- 4. Subject Hours Breakdown (Design B Dark) -->
     <div class="planner-card p-4 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Subject Study Split</h3>
@@ -1436,34 +1513,34 @@ function buildMonthPageHTML() {
 
     return `
       <tr class="slot-row border-b border-[#1b2232] ${isSleepRow ? 'is-sleep' : ''}">
-        <td class="py-2 px-3 font-mono text-xs text-slate-300 whitespace-nowrap">${slotMeta.label}</td>
-        <td class="py-2 px-2">
+        <td class="py-2 px-2.5 font-mono text-xs text-slate-300 whitespace-nowrap">${slotMeta.label}</td>
+        <td class="py-2 px-1.5">
           <select onchange="onTagChange(${idx}, this.value)" class="tag-select" style="color:${subObj.color}; border-color:${subObj.color}44">
             ${tagOptionsHTML}
           </select>
         </td>
-        <td class="py-2 px-2 text-center">
+        <td class="py-2 px-1.5 text-center">
           <input id="input-worked-${idx}" type="number" step="0.25" min="0" max="1" value="${row.worked}"
             onchange="onHoursChange(${idx}, 'worked', this.value)"
             class="hrs-input hrs-worked" />
         </td>
-        <td class="py-2 px-2 min-w-[180px]">
+        <td class="py-2 px-1.5 min-w-[130px]">
           <input type="text" value="${escapeHTML(row.didWork)}" placeholder="What I studied / did..."
             oninput="onTextCellInput(${idx}, 'didWork', this.value)"
             class="cell-input" />
         </td>
-        <td class="py-2 px-2 text-center">
+        <td class="py-2 px-1.5 text-center">
           <input id="input-wasted-${idx}" type="number" step="0.25" min="0" max="1" value="${row.wasted}"
             onchange="onHoursChange(${idx}, 'wasted', this.value)"
             class="hrs-input hrs-wasted" />
         </td>
-        <td class="py-2 px-2 min-w-[165px]">
+        <td class="py-2 px-1.5 min-w-[120px]">
           <input type="text" value="${escapeHTML(row.didWaste)}" placeholder="What distracted me..."
             oninput="onTextCellInput(${idx}, 'didWaste', this.value)"
             class="cell-input text-slate-300" />
         </td>
         <td class="py-2 px-2 whitespace-nowrap text-right">
-          <div class="inline-flex items-center gap-1 bg-[#0b0e16] border border-[#1e2638] rounded-lg p-0.5">
+          <div class="inline-flex items-center gap-0.5 bg-[#0b0e16] border border-[#1e2638] rounded-lg p-0.5">
             <button onclick="quickFillSlot(${idx}, 1, 0)" title="1h Worked" class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${row.worked === 1 ? 'bg-emerald-500 text-slate-950' : 'text-emerald-400 hover:bg-emerald-500/15'}">1W</button>
             <button onclick="quickFillSlot(${idx}, 0.5, 0.5)" title="0.5h Worked / 0.5h Wasted" class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${row.worked === 0.5 && row.wasted === 0.5 ? 'bg-amber-400 text-slate-950' : 'text-amber-300 hover:bg-amber-500/15'}">½</button>
             <button onclick="quickFillSlot(${idx}, 0, 1)" title="1h Wasted" class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${row.wasted === 1 ? 'bg-rose-500 text-white' : 'text-rose-400 hover:bg-rose-500/15'}">1X</button>
